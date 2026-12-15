@@ -27,7 +27,7 @@
 | **A9** | Admin Panel | Gabriel | ✅ Finalizat | Panou `/admin` doar pentru rolul admin: CRUD produse (preț, stoc, specificații, încărcare imagine redimensionată automat), categorii (adăugare, redenumire, ștergere doar dacă sunt goale), flux comenzi Plătită → Expediată → Livrată și anulare cu restaurare stoc/rambursare. Cont demo: `admin@ironvault.ro` / `admin2026`. |
 | **A10** | Basic Security | David | ✅ Finalizat | Validare cu scheme zod (câmpuri necunoscute respinse), protecție CSRF (verificare `Origin` + doar JSON), headere de securitate (helmet), rate limiting, token secret per comandă pentru plată/rambursare, prețuri recalculate din catalog, verificare proprietar comandă și rol admin pe fiecare operație. Interogări parametrizate: prin Prisma când apare baza de date. |
 | **A11** | Responsive Design | Gabriel | 🔄 Continuu | Audit de responsivitate complet pe ecrane mobile de la 360px în sus. |
-| **A12** | Automated Tests | David | ⏳ În plan | Teste de integrare pentru coș, calcul totaluri și flux plăți. |
+| **A12** | Automated Tests | David | ✅ Finalizat | 27 de teste de integrare rulate cu o singură comandă (`npm test`): coș, calcul totaluri, confirmare plată prin webhook, stoc și concurență, securitate, plus serverul de plăți cu Stripe simulat. |
 
 ---
 
@@ -121,6 +121,23 @@ Autentifică-te cu `admin@ironvault.ro` / `admin2026`; butonul **Admin** apare �
 | XSS prin imagini | Doar imagini `data:image/jpeg|png|webp` sau `https:` | `lib/validation.ts` |
 | Abuz | Rate limiting, headere de securitate (helmet), corp limitat la 20 KB, fără stack trace în răspunsuri | `server/src/security.js` |
 | SQL injection | Nu există încă bază de date; în backend toate interogările trec prin Prisma (parametrizate) | — |
+
+### ✅ Teste automate (A12)
+
+```powershell
+npm test
+```
+
+Rulează toate testele (Vitest), fără chei Stripe și fără rețea:
+
+| Fișier | Ce verifică |
+| :--- | :--- |
+| `frontend/src/test/cart.test.ts` | limitarea cantității la stoc, eliminarea produselor epuizate, subtotal și număr de produse, persistența coșului |
+| `frontend/src/test/totals.test.ts` | livrare gratuită de la 500 RON, total = subtotal + livrare, prețuri luate din catalog, nu din browser |
+| `frontend/src/test/payment.test.ts` | semnătura webhook-ului, plată reușită → *Plătită* + stoc scăzut, card refuzat → *Neplătită*, webhook duplicat, sumă greșită |
+| `frontend/src/test/stock.test.ts` | două plăți simultane pentru ultimele bucăți (fără supravânzare), anulare cu restaurare stoc și rambursare |
+| `frontend/src/test/security.test.ts` | rute de admin, accesul la comenzile altora, imagini periculoase, parole |
+| `server/test/app.test.js` | serverul de plăți: suma din catalog, validare, CSRF, semnătură Stripe, token comandă, rambursare o singură dată, headere |
 
 ### Comenzi utile pentru verificare:
 ```powershell
