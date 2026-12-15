@@ -3,3 +3,12 @@
 ################################################################################
 
 /.vs
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Server
+node_modules/
+server/data/

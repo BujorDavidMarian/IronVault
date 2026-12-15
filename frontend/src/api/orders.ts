@@ -3,6 +3,7 @@ import { shippingCostFor } from '../lib/shipping';
 import { findOrder, readOrders, refundId, updateOrder, writeOrders } from '../mocks/ordersDb';
 import { restoreStock, withStockLock } from '../mocks/inventory';
 import { expireCheckoutSession } from '../mocks/stripeSandbox';
+import { REAL_STRIPE, expireStripeSession, refundStripePayment, syncStripePayment } from './payments';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 const API_URL = import.meta.env.VITE_API_URL ?? '';
@@ -72,6 +73,7 @@ export async function getOrder(id: string): Promise<Order | null> {
     }
 
     await wait(150);
+    await syncStripePayment(id);
     return findOrder(id);
 }
 
@@ -96,6 +98,12 @@ export async function cancelOrder(id: string): Promise<Order> {
     }
 
     await wait(300);
+
+    // With real Stripe, the money goes back first: if the refund fails, nothing is cancelled.
+    const before = findOrder(id);
+    const stripeRefund = REAL_STRIPE && before?.status === 'paid' ? await refundStripePayment(id) : null;
+    if (REAL_STRIPE && before?.status === 'unpaid') await expireStripeSession(id);
+
     return withStockLock(() => {
         const order = findOrder(id);
         if (!order) throw new Error('Comanda nu există.');
@@ -103,10 +111,10 @@ export async function cancelOrder(id: string): Promise<Order> {
 
         if (order.stockDeducted) restoreStock(order.items);
         // An unpaid order may still have a payment page open somewhere: close it.
-        if (order.status === 'unpaid' && order.payment?.sessionId) expireCheckoutSession(order.payment.sessionId);
+        if (!REAL_STRIPE && order.status === 'unpaid' && order.payment?.sessionId) expireCheckoutSession(order.payment.sessionId);
 
         const now = new Date().toISOString();
-        const refund = order.status === 'paid' ? { refundId: refundId(), refundedAt: now } : {};
+        const refund = order.status === 'paid' ? (stripeRefund ?? { refundId: refundId(), refundedAt: now }) : {};
         return updateOrder(id, (o) => ({
             ...o,
             status: 'cancelled',
