@@ -21,7 +21,7 @@
 | **A3** | Shopping Cart | David / Gabriel | ✅ Finalizat | Drawer lateral glisant (slide-out cart), badge cantitate în antet, adăugare din pagina de produs, ajustare cantitate/ștergere, validare și limitare strictă la stocul disponibil, persistență locală și pregătire integrare API. |
 | **A4** | User Accounts | David | ✅ Finalizat | Înregistrare & autentificare, hash parole (Argon2/bcrypt), salvare profil și model adrese de livrare multiple cu adresă principală. |
 | **A5** | Checkout Flow | Gabriel | ⏳ În plan | Wizard comandă în mai mulți pași (date livrare, opțiuni curierat, sumar). |
-| **A6** | Sandbox Payment | David | ⏳ În plan | Integrare Stripe Checkout, verificare semnătură webhook, actualizare stare comandă. |
+| **A6** | Sandbox Payment | David | ✅ Finalizat | Sesiune Stripe Checkout (test mode) creată din comanda salvată, pagină de plată sandbox cu carduri de test, webhook semnat HMAC-SHA256 (verificare semnătură, toleranță 5 min, idempotență pe `event.id`, verificare sumă), tranziție Unpaid → Paid doar din webhook, reluare plată din pagina comenzii. |
 | **A7** | Stock Management | David | ⏳ În plan | Decrementare atomică stoc la plată, restaurare la anulare, blocare la nivel de rând (SELECT FOR UPDATE). |
 | **A8** | Order History | Gabriel | ⏳ În plan | Dashboard comenzi plasate, badge-uri de stare, sumar produse. |
 | **A9** | Admin Panel | Gabriel | ⏳ În plan | Panou administrare: formulare CRUD produse/categorii, actualizare stare comenzi. |
@@ -58,6 +58,22 @@ npm run dev
 ```
 
 Aplicația va fi accesibilă la adresa indicată în consolă (implicit `http://localhost:5173/`).
+
+### 💳 Plată sandbox (A6)
+
+Cât timp `VITE_USE_MOCK` este activ, Stripe este simulat în browser (`src/mocks/stripeSandbox.ts`), iar webhook-ul (`src/mocks/webhookServer.ts`) rulează exact logica viitorului endpoint `POST /api/webhook/stripe`: verifică header-ul `Stripe-Signature`, ignoră evenimentele duplicate și abia apoi marchează comanda **Plătită**.
+
+| Card de test | Rezultat |
+| :--- | :--- |
+| `4242 4242 4242 4242` | Plată reușită → comanda devine *Plătită* |
+| `4000 0000 0000 0002` | Card refuzat → comanda rămâne *Așteaptă plata* |
+| `4000 0000 0000 9995` | Fonduri insuficiente → comanda rămâne *Așteaptă plata* |
+
+Orice dată de expirare din viitor și orice CVC de 3 cifre. Cu backend-ul real (`VITE_USE_MOCK=false`), webhook-urile se primesc local cu Stripe CLI:
+
+```powershell
+stripe listen --forward-to localhost:5000/api/webhook/stripe
+```
 
 ### Comenzi utile pentru verificare:
 ```powershell

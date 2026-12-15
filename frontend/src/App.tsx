@@ -9,12 +9,17 @@ import RegisterPage from './pages/RegisterPage';
 import AccountPage from './pages/AccountPage';
 import { CartProvider } from './context/CartProvider';
 import { AuthProvider } from './context/AuthProvider';
+import CheckoutPage from './pages/CheckoutPage';
+import OrderPage from './pages/OrderPage';
+import PaymentPage from './pages/PaymentPage';
 
 export default function App() {
     return (
         <AuthProvider>
             <CartProvider>
                 <Routes>
+                    {/* The payment page stands alone, like Stripe's hosted Checkout. */}
+                    <Route path="pay/:sessionId" element={<PaymentPage />} />
                     <Route element={<Layout />}>
                         <Route index element={<CatalogPage />} />
                         <Route path="category/:slug" element={<CatalogPage />} />
@@ -23,6 +28,8 @@ export default function App() {
                         <Route path="login" element={<LoginPage />} />
                         <Route path="register" element={<RegisterPage />} />
                         <Route path="account" element={<AccountPage />} />
+                        <Route path="checkout" element={<CheckoutPage />} />
+                        <Route path="order/:id" element={<OrderPage />} />
                         <Route path="*" element={<NotFoundPage />} />
                     </Route>
                 </Routes>

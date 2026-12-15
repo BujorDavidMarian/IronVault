@@ -71,3 +71,47 @@ export type AuthResponse = {
     user: User;
     token: string;
 };
+
+export type OrderStatus = 'unpaid' | 'paid' | 'shipped' | 'delivered' | 'cancelled';
+
+export type OrderItem = {
+    productId: number;
+    slug: string;
+    name: string;
+    highlight: string;
+    categorySlug: string;
+    priceCents: number;
+    quantity: number;
+};
+
+export type Order = {
+    id: string;
+    userId: string;
+    createdAt: string;
+    status: OrderStatus;
+    items: OrderItem[];
+    address: Omit<DeliveryAddress, 'id' | 'isDefault'>;
+    shippingMethod: ShippingMethodId;
+    subtotalCents: number;
+    shippingCents: number;
+    totalCents: number;
+    payment?: OrderPayment;
+};
+
+export type ShippingMethodId = 'standard' | 'express';
+
+export type ShippingMethod = {
+    id: ShippingMethodId;
+    name: string;
+    eta: string;
+    costCents: number;
+};
+
+// What we know about the payment of an order. Filled in by the Stripe webhook, never by the browser.
+export type OrderPayment = {
+    provider: 'stripe';
+    sessionId?: string;        // cs_test_… : the last Checkout Session opened for this order
+    paymentIntentId?: string;  // pi_… : set once Stripe confirms the payment
+    paidAt?: string;
+    lastError?: string;        // the reason of the last failed attempt, e.g. "Card refuzat"
+};
