@@ -35,3 +35,8 @@ export function updateOrder(id: string, change: (order: Order) => Order): Order 
     writeOrders(orders);
     return orders[index];
 }
+
+// Stands in for stripe.refunds.create({ payment_intent }) — returns the refund id.
+export function refundId() {
+    return `re_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`;
+}

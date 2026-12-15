@@ -22,7 +22,7 @@
 | **A4** | User Accounts | David | ✅ Finalizat | Înregistrare & autentificare, hash parole (Argon2/bcrypt), salvare profil și model adrese de livrare multiple cu adresă principală. |
 | **A5** | Checkout Flow | Gabriel | ⏳ În plan | Wizard comandă în mai mulți pași (date livrare, opțiuni curierat, sumar). |
 | **A6** | Sandbox Payment | David | ✅ Finalizat | Sesiune Stripe Checkout (test mode) creată din comanda salvată, pagină de plată sandbox cu carduri de test, webhook semnat HMAC-SHA256 (verificare semnătură, toleranță 5 min, idempotență pe `event.id`, verificare sumă), tranziție Unpaid → Paid doar din webhook, reluare plată din pagina comenzii. |
-| **A7** | Stock Management | David | ⏳ În plan | Decrementare atomică stoc la plată, restaurare la anulare, blocare la nivel de rând (SELECT FOR UPDATE). |
+| **A7** | Stock Management | David | ✅ Finalizat | Stoc persistent, decrementat atomic (tot-sau-nimic) doar la confirmarea plății prin webhook, sub lock exclusiv (Web Locks, echivalentul `SELECT … FOR UPDATE`); dacă stocul s-a epuizat între timp comanda e anulată și rambursată. Verificare stoc înainte de plată, anulare comandă de către client cu restaurare stoc. |
 | **A8** | Order History | Gabriel | ⏳ În plan | Dashboard comenzi plasate, badge-uri de stare, sumar produse. |
 | **A9** | Admin Panel | Gabriel | ⏳ În plan | Panou administrare: formulare CRUD produse/categorii, actualizare stare comenzi. |
 | **A10** | Basic Security | David | ⏳ În plan | Validare date intrare pe server, protecție CSRF, interogări parametrizate ORM, protecție rute admin. |
@@ -74,6 +74,16 @@ Orice dată de expirare din viitor și orice CVC de 3 cifre. Cu backend-ul real 
 ```powershell
 stripe listen --forward-to localhost:5000/api/webhook/stripe
 ```
+
+### 📦 Gestiune stoc (A7)
+
+Stocul (`src/mocks/inventory.ts`) scade **doar** când webhook-ul confirmă plata, nu la adăugarea în coș sau la plasarea comenzii. Verificarea și scăderea au loc împreună, sub un lock exclusiv comun tuturor taburilor deschise (Web Locks API), la fel ca o tranzacție PostgreSQL cu `SELECT … FOR UPDATE`:
+
+1. se recitește comanda (poate fi fost modificată între timp);
+2. se verifică `stoc >= cantitate` pentru **toate** produsele: dacă unul lipsește, nu se scade nimic, comanda devine *Anulată* și plata e rambursată;
+3. altfel se scade stocul și comanda devine *Plătită*.
+
+Anularea unei comenzi neexpediate (buton „Anulează comanda”) readuce produsele în stoc și rambursează plata. Pentru a reseta stocul demo: `localStorage.removeItem('ironvault_stock_v1')` în consola browserului.
 
 ### Comenzi utile pentru verificare:
 ```powershell

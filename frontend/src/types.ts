@@ -96,6 +96,9 @@ export type Order = {
     shippingCents: number;
     totalCents: number;
     payment?: OrderPayment;
+    stockDeducted?: boolean;   // true while this order holds units taken from stock (A7)
+    cancelledAt?: string;
+    cancelReason?: string;
 };
 
 export type ShippingMethodId = 'standard' | 'express';
@@ -114,4 +117,6 @@ export type OrderPayment = {
     paymentIntentId?: string;  // pi_… : set once Stripe confirms the payment
     paidAt?: string;
     lastError?: string;        // the reason of the last failed attempt, e.g. "Card refuzat"
+    refundId?: string;         // re_… : money sent back after a cancel or a stock shortage
+    refundedAt?: string;
 };
