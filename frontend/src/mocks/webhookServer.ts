@@ -43,10 +43,17 @@ function orderIdOf(object: Record<string, unknown>): string | undefined {
 async function handleSessionCompleted(session: Record<string, unknown>): Promise<WebhookResponse> {
     const orderId = orderIdOf(session);
     if (!orderId || !findOrder(orderId)) return { status: 404, body: { error: 'Unknown order' } };
-    return withStockLock(() => completeOrderPayment(orderId, session));
+    return applyPaidSession(orderId, session);
 }
 
-function completeOrderPayment(orderId: string, session: Record<string, unknown>): WebhookResponse {
+// Also used with real Stripe (api/payments.ts): once the server's webhook has confirmed a payment,
+// the browser applies it to its local order + stock with exactly the same rules.
+// `makeRefundId` lets real mode mark a refund as pending until Stripe has issued it.
+export function applyPaidSession(orderId: string, session: Record<string, unknown>, makeRefundId: () => string = refundId) {
+    return withStockLock(() => completeOrderPayment(orderId, session, makeRefundId));
+}
+
+function completeOrderPayment(orderId: string, session: Record<string, unknown>, makeRefundId: () => string): WebhookResponse {
     // Read again now that we hold the lock: another tab may have changed it while we waited.
     const order = findOrder(orderId);
     if (!order) return { status: 404, body: { error: 'Unknown order' } };
@@ -64,12 +71,12 @@ function completeOrderPayment(orderId: string, session: Record<string, unknown>)
         provider: 'stripe' as const,
         sessionId: String(session.id),
         paymentIntentId: String(session.payment_intent),
-        paidAt: now,
+        paidAt: typeof session.paid_at === 'string' ? session.paid_at : now,
     };
 
     if (order.status === 'cancelled' && order.payment?.paymentIntentId !== payment.paymentIntentId) {
         // Paid from a tab left open after the order was cancelled: refund, take no stock.
-        updateOrder(order.id, (o) => ({ ...o, payment: { ...payment, refundId: refundId(), refundedAt: now } }));
+        updateOrder(order.id, (o) => ({ ...o, payment: { ...payment, refundId: makeRefundId(), refundedAt: now } }));
         return { status: 200, body: { received: true } };
     }
     if (order.status !== 'unpaid') return { status: 200, body: { received: true } };
@@ -81,7 +88,7 @@ function completeOrderPayment(orderId: string, session: Record<string, unknown>)
             status: 'cancelled',
             cancelledAt: now,
             cancelReason: `Stoc epuizat înainte de confirmarea plății (${describeShortages(taken.shortages)}). Suma a fost rambursată integral.`,
-            payment: { ...payment, refundId: refundId(), refundedAt: now },
+            payment: { ...payment, refundId: makeRefundId(), refundedAt: now },
         }));
         return { status: 200, body: { received: true } };
     }

@@ -41,8 +41,12 @@ export default function PaymentPanel({ order, returnedWith, confirming }: Props)
             <div role="status" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
                 <p className="font-medium">Comanda a fost anulată.</p>
                 {order.cancelReason && <p className="mt-1">{order.cancelReason}</p>}
-                {order.payment?.refundId && (
-                    <p className="mt-1 font-mono text-xs text-red-800">Rambursare {order.payment.refundId}</p>
+                {order.payment?.refundId === 'pending' ? (
+                    <p className="mt-1 text-xs text-red-800">Rambursarea este în curs…</p>
+                ) : (
+                    order.payment?.refundId && (
+                        <p className="mt-1 font-mono text-xs text-red-800">Rambursare {order.payment.refundId}</p>
+                    )
                 )}
             </div>
         );

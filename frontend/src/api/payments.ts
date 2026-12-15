@@ -1,4 +1,6 @@
+import type { Order } from '../types';
 import { findOrder, updateOrder } from '../mocks/ordersDb';
+import { applyPaidSession } from '../mocks/webhookServer';
 import { describeShortages, findShortages } from '../mocks/inventory';
 import {
     cancelCheckoutSession,
@@ -12,6 +14,109 @@ import {
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 const API_URL = import.meta.env.VITE_API_URL ?? '';
+
+// Real Stripe test mode while the rest of the store still runs on mock data:
+// the payments server (server/) creates the Checkout Session, receives Stripe's webhook
+// and issues refunds; the browser then applies the confirmed payment to its local order.
+export const REAL_STRIPE = import.meta.env.VITE_USE_REAL_STRIPE === 'true';
+const PAYMENTS_API = API_URL || 'http://localhost:5000';
+export const REFUND_PENDING = 'pending';
+
+async function paymentsApi<T>(path: string, body?: unknown): Promise<T> {
+    let res: Response;
+    try {
+        res = await fetch(`${PAYMENTS_API}${path}`, body === undefined ? undefined : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+    } catch {
+        throw new Error('Serverul de plăți nu răspunde. Pornește-l cu `npm run server`.');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Eroare la serverul de plăți.');
+    return data as T;
+}
+
+type ServerPayment = {
+    status: 'none' | 'open' | 'paid' | 'expired' | 'refunded';
+    sessionId?: string;
+    paymentIntentId?: string;
+    paidAt?: string;
+    lastError?: string;
+    amountCents?: number;
+};
+
+// Brings the local order up to date with what Stripe's webhook told the server.
+export async function syncStripePayment(orderId: string): Promise<void> {
+    if (!REAL_STRIPE) return;
+    const order = findOrder(orderId);
+    if (!order || !order.payment?.sessionId) return;
+
+    const settled = order.status !== 'unpaid' && order.payment.refundId !== REFUND_PENDING;
+    if (settled && order.status !== 'cancelled') return;
+
+    const server = await paymentsApi<ServerPayment>(`/api/payments/status/${encodeURIComponent(orderId)}`).catch(() => null);
+    if (!server) return;
+
+    const confirmed = server.status === 'paid' || server.status === 'refunded';
+    const newPayment = server.paymentIntentId !== order.payment.paymentIntentId;
+    if (confirmed && (order.status === 'unpaid' || (order.status === 'cancelled' && newPayment))) {
+        await applyPaidSession(
+            orderId,
+            {
+                id: server.sessionId,
+                payment_intent: server.paymentIntentId,
+                amount_total: server.amountCents,
+                payment_status: 'paid',
+                paid_at: server.paidAt,
+            },
+            () => REFUND_PENDING,
+        );
+    } else if (!confirmed && server.lastError && order.status === 'unpaid' && order.payment.lastError !== server.lastError) {
+        updateOrder(orderId, (o) => ({ ...o, payment: { provider: 'stripe', ...o.payment, lastError: server.lastError } }));
+    }
+
+    // Paid, but the stock had run out (or the order was cancelled meanwhile): refund it for real.
+    if (findOrder(orderId)?.payment?.refundId === REFUND_PENDING) {
+        const refund = await refundStripePayment(orderId).catch(() => null);
+        if (refund) updateOrder(orderId, (o) => ({ ...o, payment: { provider: 'stripe', ...o.payment, ...refund } }));
+    }
+}
+
+export async function refundStripePayment(orderId: string) {
+    return paymentsApi<{ refundId: string; refundedAt: string }>('/api/payments/refund', { orderId });
+}
+
+export async function expireStripeSession(orderId: string) {
+    await paymentsApi('/api/payments/expire', { orderId }).catch(() => undefined);
+}
+
+// Prefills the email on Stripe's page with the logged-in customer's address.
+function currentUserEmail(): string | undefined {
+    try {
+        return JSON.parse(localStorage.getItem('ironvault_auth_v1') ?? 'null')?.user?.email;
+    } catch {
+        return undefined;
+    }
+}
+
+async function startRealStripePayment(order: Order): Promise<PaymentStart> {
+    const session = await paymentsApi<{ url: string; sessionId: string; amountTotal: number }>('/api/payments/checkout-session', {
+        // Only what and how many: the server looks up the prices itself.
+        order: {
+            id: order.id,
+            items: order.items.map(({ productId, quantity }) => ({ productId, quantity })),
+            shippingMethod: order.shippingMethod,
+            customerEmail: currentUserEmail(),
+        },
+    });
+    if (session.amountTotal !== order.totalCents) {
+        throw new Error('Prețurile s-au schimbat între timp. Plasează din nou comanda.');
+    }
+    updateOrder(order.id, (o) => ({ ...o, payment: { provider: 'stripe', ...o.payment, sessionId: session.sessionId } }));
+    return { url: session.url };
+}
 
 export type PaymentStart = { url: string };
 
@@ -41,6 +146,8 @@ export async function startPayment(orderId: string): Promise<PaymentStart> {
     // under lock, when the payment is confirmed (see mocks/webhookServer.ts).
     const shortages = findShortages(order.items);
     if (shortages.length > 0) throw new Error(`Stoc insuficient: ${describeShortages(shortages)}`);
+
+    if (REAL_STRIPE) return startRealStripePayment(order);
 
     const origin = window.location.origin;
     const session = createCheckoutSession({

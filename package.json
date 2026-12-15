@@ -2,8 +2,9 @@
   "name": "ironvault",
   "private": true,
   "scripts": {
-    "setup": "npm --prefix frontend install",
+    "setup": "npm --prefix frontend install && npm --prefix server install",
     "dev": "npm --prefix frontend run dev",
+    "server": "npm --prefix server run dev",
     "build": "npm --prefix frontend run build",
     "lint": "npm --prefix frontend run lint"
   }

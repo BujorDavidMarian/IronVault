@@ -75,6 +75,23 @@ Orice dată de expirare din viitor și orice CVC de 3 cifre. Cu backend-ul real 
 stripe listen --forward-to localhost:5000/api/webhook/stripe
 ```
 
+### 💳 Stripe real în test mode (server de plăți)
+
+Pentru plăți prin Stripe-ul adevărat (pagina `checkout.stripe.com`, webhook-uri reale, rambursări reale):
+
+1. Copiază `.env.example` în `.env` și completează `pk_test_…`, `sk_test_…` și `VITE_USE_REAL_STRIPE=true`.
+2. Instalează dependențele: `npm run setup`.
+3. Pornește serverul de plăți (port 5000): `npm run server`.
+4. Într-un alt terminal, după `stripe login`, pornește redirecționarea webhook-urilor și copiază `whsec_…` afișat în `STRIPE_WEBHOOK_SECRET`:
+
+```powershell
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired,payment_intent.payment_failed --forward-to localhost:5000/api/webhook/stripe
+```
+
+5. Pornește frontendul: `npm run dev`.
+
+Serverul (`server/src/index.js`) recalculează suma din catalog, creează sesiunea Stripe, verifică semnătura webhook-ului cu `stripe.webhooks.constructEvent` și face rambursări la anulare sau când stocul s-a epuizat. Restul magazinului (produse, coș, stoc) rulează încă pe date mock până la backend-ul cu PostgreSQL.
+
 ### 📦 Gestiune stoc (A7)
 
 Stocul (`src/mocks/inventory.ts`) scade **doar** când webhook-ul confirmă plata, nu la adăugarea în coș sau la plasarea comenzii. Verificarea și scăderea au loc împreună, sub un lock exclusiv comun tuturor taburilor deschise (Web Locks API), la fel ca o tranzacție PostgreSQL cu `SELECT … FOR UPDATE`:
