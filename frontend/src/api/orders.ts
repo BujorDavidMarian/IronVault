@@ -1,7 +1,6 @@
 import type { CartItem, DeliveryAddress, Order, ShippingMethodId } from '../types';
 import { shippingCostFor } from '../lib/shipping';
-
-const ORDERS_STORAGE_KEY = 'ironvault_orders_v1';
+import { findOrder, readOrders, writeOrders } from '../mocks/ordersDb';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 const API_URL = import.meta.env.VITE_API_URL ?? '';
@@ -14,24 +13,6 @@ export type NewOrder = {
 };
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function readOrders(): Order[] {
-    try {
-        const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
-}
-
-function writeOrders(orders: Order[]) {
-    try {
-        localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
-    } catch {
-        // storage disabled or full
-    }
-}
 
 // "IV-MHX3K2": short, readable, unique enough for a mock.
 function newOrderId() {
@@ -73,6 +54,7 @@ export async function createOrder(input: NewOrder): Promise<Order> {
         subtotalCents,
         shippingCents,
         totalCents: subtotalCents + shippingCents,
+        payment: { provider: 'stripe' },
     };
 
     writeOrders([order, ...readOrders()]);
@@ -88,5 +70,5 @@ export async function getOrder(id: string): Promise<Order | null> {
     }
 
     await wait(150);
-    return readOrders().find((o) => o.id === id) ?? null;
+    return findOrder(id);
 }

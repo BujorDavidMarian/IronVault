@@ -1,4 +1,5 @@
-import { Link, Navigate, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { getOrder } from '../api/orders';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
@@ -6,14 +7,30 @@ import { shippingMethodsFor } from '../lib/shipping';
 import { formatAddress } from '../lib/format';
 import OrderBreakdown from '../components/OrderBreakdown';
 import OrderStatusBadge from '../components/OrderStatusBadge';
+import PaymentPanel from '../components/PaymentPanel';
 import NotFoundPage from './NotFoundPage';
 
 const dateFormat = new Intl.DateTimeFormat('ro-RO', { dateStyle: 'long', timeStyle: 'short' });
 
+// After Stripe sends the customer back, the webhook may arrive a little later: ask again for ~15 s.
+const CONFIRM_POLL_MS = 1500;
+const CONFIRM_POLL_TRIES = 10;
+
 export default function OrderPage() {
     const { id = '' } = useParams();
     const { user, isLoading: authLoading } = useAuth();
-    const { data: order, loading } = useAsync(`order:${id}`, () => getOrder(id));
+    const [params] = useSearchParams();
+    const returnedWith = params.get('payment');
+    const [poll, setPoll] = useState(0);
+    const { data: order, loading } = useAsync(`order:${id}:${poll}`, () => getOrder(id));
+
+    const waitingForWebhook = returnedWith === 'success' && order?.id === id && order.status === 'unpaid';
+    const confirming = waitingForWebhook && poll < CONFIRM_POLL_TRIES;
+    useEffect(() => {
+        if (!confirming || loading) return;
+        const timer = setTimeout(() => setPoll((n) => n + 1), CONFIRM_POLL_MS);
+        return () => clearTimeout(timer);
+    }, [confirming, loading]);
 
     if (!authLoading && !user) return <Navigate to={`/login?next=/order/${id}`} replace />;
     // Unknown order, or someone else's: show 404 rather than revealing it exists.
@@ -32,6 +49,10 @@ export default function OrderPage() {
                     <h1 className="mt-1 font-display text-3xl font-bold uppercase sm:text-4xl">Comanda {order.id}</h1>
                 </div>
                 <OrderStatusBadge status={order.status} />
+            </div>
+
+            <div className="mt-6">
+                <PaymentPanel order={order} returnedWith={returnedWith} confirming={confirming} />
             </div>
 
             <div className="mt-8 grid gap-6 text-sm sm:grid-cols-2">

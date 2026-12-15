@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import type { ShippingMethodId } from '../types';
 import { createOrder } from '../api/orders';
+import { startPayment, toPaymentPage } from '../api/payments';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../hooks/useCart';
 import { shippingMethodsFor } from '../lib/shipping';
@@ -63,6 +64,7 @@ export default function CheckoutPage() {
         if (!user || !address) return;
         setPlacing(true);
         setError(null);
+        let orderId: string;
         try {
             const order = await createOrder({
                 userId: user.id,
@@ -70,11 +72,21 @@ export default function CheckoutPage() {
                 address,
                 shippingMethod: shipping.id,
             });
-            navigate(`/order/${order.id}`, { replace: true });
-            void clearCart();
+            orderId = order.id;
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Comanda nu a putut fi plasată.');
             setPlacing(false);
+            return;
+        }
+
+        // The order exists now (Unpaid), so the cart has done its job.
+        void clearCart();
+        try {
+            const { url } = await startPayment(orderId);
+            toPaymentPage(url, navigate);
+        } catch {
+            // Payment couldn't start: the order page has a "Pay now" button to try again.
+            navigate(`/order/${orderId}?payment=error`, { replace: true });
         }
     }
 
@@ -128,7 +140,7 @@ export default function CheckoutPage() {
                         </p>
                     )}
                     <button type="button" disabled={placing} onClick={placeOrder} className={buttonClass}>
-                        {placing ? 'Se plasează…' : `Plasează comanda · ${formatPrice(cart.subtotalCents + shipping.costCents)}`}
+                        {placing ? 'Se plasează…' : `Plătește cu cardul · ${formatPrice(cart.subtotalCents + shipping.costCents)}`}
                     </button>
                 </CheckoutStep>
             </div>

@@ -95,6 +95,7 @@ export type Order = {
     subtotalCents: number;
     shippingCents: number;
     totalCents: number;
+    payment?: OrderPayment;
 };
 
 export type ShippingMethodId = 'standard' | 'express';
@@ -104,4 +105,13 @@ export type ShippingMethod = {
     name: string;
     eta: string;
     costCents: number;
+};
+
+// What we know about the payment of an order. Filled in by the Stripe webhook, never by the browser.
+export type OrderPayment = {
+    provider: 'stripe';
+    sessionId?: string;        // cs_test_… : the last Checkout Session opened for this order
+    paymentIntentId?: string;  // pi_… : set once Stripe confirms the payment
+    paidAt?: string;
+    lastError?: string;        // the reason of the last failed attempt, e.g. "Card refuzat"
 };
