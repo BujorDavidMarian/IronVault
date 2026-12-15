@@ -37,7 +37,7 @@ export default function OrderPage() {
 
     if (!authLoading && !user) return <Navigate to={`/login?next=/order/${id}`} replace />;
     // Unknown order, or someone else's: show 404 rather than revealing it exists.
-    if (!authLoading && !loading && (order === null || (order && order.userId !== user?.id))) return <NotFoundPage />;
+    if (!authLoading && !loading && (order === null || (order && order.userId !== user?.id && user?.role !== 'admin'))) return <NotFoundPage />;
     if (authLoading || !order || order.id !== id) {
         return <div className="mx-auto h-64 max-w-2xl animate-pulse rounded-xl bg-line" aria-hidden="true" />;
     }

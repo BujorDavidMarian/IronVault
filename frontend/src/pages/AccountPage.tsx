@@ -96,7 +96,15 @@ export default function AccountPage() {
                         Email: <span className="text-ink font-medium">{user.email}</span> • Membru din {new Date(user.createdAt).toLocaleDateString('ro-RO')}
                     </p>
                 </div>
-                <div>
+                <div className="flex flex-wrap gap-2">
+                    {user.role === 'admin' && (
+                        <Link
+                            to="/admin"
+                            className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper hover:bg-ink/90"
+                        >
+                            Panou de administrare
+                        </Link>
+                    )}
                     <button
                         type="button"
                         onClick={handleLogout}

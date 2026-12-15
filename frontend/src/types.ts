@@ -65,7 +65,10 @@ export type User = {
     name: string;
     addresses: DeliveryAddress[];
     createdAt: string;
+    role?: UserRole;   // missing = customer
 };
+
+export type UserRole = 'customer' | 'admin';
 
 export type AuthResponse = {
     user: User;
@@ -99,6 +102,8 @@ export type Order = {
     stockDeducted?: boolean;   // true while this order holds units taken from stock (A7)
     cancelledAt?: string;
     cancelReason?: string;
+    shippedAt?: string;
+    deliveredAt?: string;
 };
 
 export type ShippingMethodId = 'standard' | 'express';

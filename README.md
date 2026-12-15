@@ -24,7 +24,7 @@
 | **A6** | Sandbox Payment | David | ✅ Finalizat | Sesiune Stripe Checkout (test mode) creată din comanda salvată, pagină de plată sandbox cu carduri de test, webhook semnat HMAC-SHA256 (verificare semnătură, toleranță 5 min, idempotență pe `event.id`, verificare sumă), tranziție Unpaid → Paid doar din webhook, reluare plată din pagina comenzii. |
 | **A7** | Stock Management | David | ✅ Finalizat | Stoc persistent, decrementat atomic (tot-sau-nimic) doar la confirmarea plății prin webhook, sub lock exclusiv (Web Locks, echivalentul `SELECT … FOR UPDATE`); dacă stocul s-a epuizat între timp comanda e anulată și rambursată. Verificare stoc înainte de plată, anulare comandă de către client cu restaurare stoc. |
 | **A8** | Order History | Gabriel | ✅ Finalizat | Pagina „Comenzile mele” (`/account/orders`) cu data, produsele, totalul și starea live a fiecărei comenzi, filtre (în desfășurare / livrate / anulate), ultimele comenzi în pagina contului, link spre detaliul comenzii. |
-| **A9** | Admin Panel | Gabriel | ⏳ În plan | Panou administrare: formulare CRUD produse/categorii, actualizare stare comenzi. |
+| **A9** | Admin Panel | Gabriel | ✅ Finalizat | Panou `/admin` doar pentru rolul admin: CRUD produse (preț, stoc, specificații, încărcare imagine redimensionată automat), categorii (adăugare, redenumire, ștergere doar dacă sunt goale), flux comenzi Plătită → Expediată → Livrată și anulare cu restaurare stoc/rambursare. Cont demo: `admin@ironvault.ro` / `admin2026`. |
 | **A10** | Basic Security | David | ⏳ În plan | Validare date intrare pe server, protecție CSRF, interogări parametrizate ORM, protecție rute admin. |
 | **A11** | Responsive Design | Gabriel | 🔄 Continuu | Audit de responsivitate complet pe ecrane mobile de la 360px în sus. |
 | **A12** | Automated Tests | David | ⏳ În plan | Teste de integrare pentru coș, calcul totaluri și flux plăți. |
@@ -101,6 +101,12 @@ Stocul (`src/mocks/inventory.ts`) scade **doar** când webhook-ul confirmă plat
 3. altfel se scade stocul și comanda devine *Plătită*.
 
 Anularea unei comenzi neexpediate (buton „Anulează comanda”) readuce produsele în stoc și rambursează plata. Pentru a reseta stocul demo: `localStorage.removeItem('ironvault_stock_v1')` în consola browserului.
+
+### 🛠️ Panou de administrare (A9)
+
+Autentifică-te cu `admin@ironvault.ro` / `admin2026`; butonul **Admin** apare în antet (pe mobil: în pagina contului). Clienții obișnuiți primesc 404 pe `/admin`. Ascunderea paginilor nu este protecție: în backend fiecare rută `/api/admin/*` trebuie să verifice rolul pe server (A10).
+
+> Limitare cât timp catalogul e mock: serverul de plăți Stripe calculează prețul din catalogul inițial (`mocks/data.ts`). Produsele adăugate sau prețurile modificate din panou se pot plăti doar cu simularea (`VITE_USE_REAL_STRIPE=false`) până când catalogul ajunge în PostgreSQL.
 
 ### Comenzi utile pentru verificare:
 ```powershell

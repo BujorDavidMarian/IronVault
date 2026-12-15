@@ -12,6 +12,16 @@ export default function UserNav() {
 
     if (user) {
         return (
+            <div className="flex items-center gap-2">
+            {user.role === 'admin' && (
+                <Link
+                    to="/admin"
+                    // Hidden on phones, where the header is full; the account page links to it there.
+                    className="hidden rounded-md bg-ink px-3 py-2 text-sm font-medium text-paper hover:bg-ink/90 sm:block"
+                >
+                    Admin
+                </Link>
+            )}
             <Link
                 to="/account"
                 className="flex items-center gap-2 rounded-md border border-line bg-paper px-3 py-2 text-sm font-medium text-ink hover:bg-line/40 transition-colors"
@@ -24,6 +34,7 @@ export default function UserNav() {
                     {user.name}
                 </span>
             </Link>
+            </div>
         );
     }
 
