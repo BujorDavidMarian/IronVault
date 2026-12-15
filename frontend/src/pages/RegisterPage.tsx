@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../hooks/useAuth';
+import { checkEmail, checkName, checkNewPassword } from '../lib/validation';
 
 export default function RegisterPage() {
     const { register } = useAuth();
@@ -22,8 +23,9 @@ export default function RegisterPage() {
             return;
         }
 
-        if (password.length < 6) {
-            setError('Parola trebuie să aibă minimum 6 caractere.');
+        const invalid = checkName(name) ?? checkEmail(email) ?? checkNewPassword(password);
+        if (invalid) {
+            setError(invalid);
             return;
         }
 
@@ -90,7 +92,7 @@ export default function RegisterPage() {
 
                     <div>
                         <label className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">
-                            Parolă (min. 6 caractere)
+                            Parolă (min. 8 caractere, o literă și o cifră)
                         </label>
                         <input
                             type="password"

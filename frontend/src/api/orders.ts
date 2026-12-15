@@ -1,7 +1,9 @@
 import type { CartItem, DeliveryAddress, Order, ShippingMethodId } from '../types';
 import { shippingCostFor } from '../lib/shipping';
 import { findOrder, readOrders, refundId, updateOrder, writeOrders } from '../mocks/ordersDb';
-import { restoreStock, withStockLock } from '../mocks/inventory';
+import { liveProducts, restoreStock, withStockLock } from '../mocks/inventory';
+import { getSessionUser, HttpError, requireUser } from '../mocks/session';
+import { checkAddress } from '../lib/validation';
 import { expireCheckoutSession } from '../mocks/stripeSandbox';
 import { REAL_STRIPE, expireStripeSession, refundStripePayment, syncStripePayment } from './payments';
 
@@ -38,20 +40,33 @@ export async function createOrder(input: NewOrder): Promise<Order> {
     }
 
     await wait(400);
+    // A10: the order belongs to whoever is logged in, not to whatever id the request names.
+    const session = requireUser();
+    if (session.id !== input.userId) throw new HttpError(403, 'Nu poți plasa comenzi pentru alt cont.');
+    const addressError = checkAddress(input.address);
+    if (addressError) throw new Error(addressError);
+    if (input.items.length === 0 || input.items.length > 50) throw new Error('Coșul este gol.');
 
-    // The server will recompute these totals itself; the mock does the same.
-    const subtotalCents = input.items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);
+    // A10: prices and names come from the catalog, never from the browser's cart.
+    const catalog = liveProducts();
+    const items = input.items.map((line) => {
+        const product = catalog.find((p) => p.id === line.productId);
+        if (!product) throw new Error('Un produs din coș nu mai există. Reîncarcă coșul.');
+        if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 99) throw new Error('Cantitate invalidă.');
+        const { id: productId, slug, name, highlight, categorySlug, priceCents } = product;
+        return { productId, slug, name, highlight, categorySlug, priceCents, quantity: line.quantity };
+    });
+
+    const subtotalCents = items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);
     const shippingCents = shippingCostFor(input.shippingMethod, subtotalCents);
     const { id: _id, isDefault: _isDefault, ...address } = input.address;
 
     const order: Order = {
         id: newOrderId(),
-        userId: input.userId,
+        userId: session.id,
         createdAt: new Date().toISOString(),
         status: 'unpaid',
-        items: input.items.map(({ productId, slug, name, highlight, categorySlug, priceCents, quantity }) => ({
-            productId, slug, name, highlight, categorySlug, priceCents, quantity,
-        })),
+        items,
         address,
         shippingMethod: input.shippingMethod,
         subtotalCents,
@@ -73,7 +88,10 @@ export async function listMyOrders(userId: string): Promise<Order[]> {
     }
 
     await wait(200);
-    const mine = () => readOrders().filter((o) => o.userId === userId);
+    // A10: only your own orders, whatever id is asked for.
+    const session = requireUser();
+    if (session.id !== userId) throw new HttpError(403, 'Acces interzis.');
+    const mine = () => readOrders().filter((o) => o.userId === session.id);
     // Pick up payments Stripe confirmed while the customer was elsewhere.
     await Promise.all(
         mine()
@@ -92,8 +110,16 @@ export async function getOrder(id: string): Promise<Order | null> {
     }
 
     await wait(150);
+    // A10: someone else's order looks exactly like one that doesn't exist.
+    if (!canAccess(findOrder(id))) return null;
     await syncStripePayment(id);
     return findOrder(id);
+}
+
+// The customer who placed the order, or an admin.
+function canAccess(order: Order | null): order is Order {
+    const user = getSessionUser();
+    return !!order && !!user && (order.userId === user.id || user.role === 'admin');
 }
 
 // Orders that haven't left the warehouse can still be cancelled by the customer.
@@ -120,12 +146,13 @@ export async function cancelOrder(id: string): Promise<Order> {
 
     // With real Stripe, the money goes back first: if the refund fails, nothing is cancelled.
     const before = findOrder(id);
+    if (!canAccess(before)) throw new Error('Comanda nu există.');
     const stripeRefund = REAL_STRIPE && before?.status === 'paid' ? await refundStripePayment(id) : null;
     if (REAL_STRIPE && before?.status === 'unpaid') await expireStripeSession(id);
 
     return withStockLock(() => {
         const order = findOrder(id);
-        if (!order) throw new Error('Comanda nu există.');
+        if (!order || !canAccess(order)) throw new Error('Comanda nu există.');
         if (!canCancel(order)) throw new Error('Comanda a fost deja expediată sau anulată.');
 
         if (order.stockDeducted) restoreStock(order.items);

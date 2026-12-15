@@ -1,4 +1,5 @@
 import type { AuthResponse, DeliveryAddress, User, UserRole } from '../types';
+import { checkAddress, checkEmail, checkName, checkNewPassword } from '../lib/validation';
 
 const AUTH_STORAGE_KEY = 'ironvault_auth_v1';
 const USERS_STORAGE_KEY = 'ironvault_users_db_v1';
@@ -205,15 +206,8 @@ export async function registerUser(name: string, email: string, password: string
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!cleanName) {
-        throw new Error('Vă rugăm să introduceți numele complet.');
-    }
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-        throw new Error('Vă rugăm să introduceți o adresă de email validă.');
-    }
-    if (!password || password.length < 6) {
-        throw new Error('Parola trebuie să conțină cel puțin 6 caractere.');
-    }
+    const invalid = checkName(cleanName) ?? checkEmail(cleanEmail) ?? checkNewPassword(password);
+    if (invalid) throw new Error(invalid);
 
     if (!USE_MOCK) {
         const res = await fetch(`${API_URL}/api/auth/register`, {
@@ -278,6 +272,8 @@ export async function saveAddressApi(
     addressData: Omit<DeliveryAddress, 'id'>,
     addressId?: string
 ): Promise<DeliveryAddress[]> {
+    const invalid = checkAddress(addressData);
+    if (invalid) throw new Error(invalid);
     if (!USE_MOCK) {
         const auth = getStoredAuth();
         const url = addressId ? `${API_URL}/api/addresses/${addressId}` : `${API_URL}/api/addresses`;

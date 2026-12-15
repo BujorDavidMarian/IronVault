@@ -124,4 +124,5 @@ export type OrderPayment = {
     lastError?: string;        // the reason of the last failed attempt, e.g. "Card refuzat"
     refundId?: string;         // re_… : money sent back after a cancel or a stock shortage
     refundedAt?: string;
+    orderToken?: string;       // A10: secret from the payments server, sent back to prove ownership
 };
