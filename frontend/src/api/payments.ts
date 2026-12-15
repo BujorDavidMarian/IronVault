@@ -1,6 +1,7 @@
 import type { Order } from '../types';
 import { findOrder, updateOrder } from '../mocks/ordersDb';
 import { applyPaidSession } from '../mocks/webhookServer';
+import { getSessionUser } from '../mocks/session';
 import { describeShortages, findShortages } from '../mocks/inventory';
 import {
     cancelCheckoutSession,
@@ -22,14 +23,21 @@ export const REAL_STRIPE = import.meta.env.VITE_USE_REAL_STRIPE === 'true';
 const PAYMENTS_API = API_URL || 'http://localhost:5000';
 export const REFUND_PENDING = 'pending';
 
-async function paymentsApi<T>(path: string, body?: unknown): Promise<T> {
+// The secret the server handed out for this order (A10): proves this browser started its payment.
+function orderTokenOf(orderId: string) {
+    return findOrder(orderId)?.payment?.orderToken;
+}
+
+async function paymentsApi<T>(path: string, body?: unknown, orderToken?: string): Promise<T> {
     let res: Response;
     try {
-        res = await fetch(`${PAYMENTS_API}${path}`, body === undefined ? undefined : {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
+        res = await fetch(`${PAYMENTS_API}${path}`, body === undefined
+            ? { headers: orderToken ? { 'X-Order-Token': orderToken } : undefined }
+            : {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
     } catch {
         throw new Error('Serverul de plăți nu răspunde. Pornește-l cu `npm run server`.');
     }
@@ -56,7 +64,11 @@ export async function syncStripePayment(orderId: string): Promise<void> {
     const settled = order.status !== 'unpaid' && order.payment.refundId !== REFUND_PENDING;
     if (settled && order.status !== 'cancelled') return;
 
-    const server = await paymentsApi<ServerPayment>(`/api/payments/status/${encodeURIComponent(orderId)}`).catch(() => null);
+    const server = await paymentsApi<ServerPayment>(
+        `/api/payments/status/${encodeURIComponent(orderId)}`,
+        undefined,
+        order.payment.orderToken,
+    ).catch(() => null);
     if (!server) return;
 
     const confirmed = server.status === 'paid' || server.status === 'refunded';
@@ -85,11 +97,11 @@ export async function syncStripePayment(orderId: string): Promise<void> {
 }
 
 export async function refundStripePayment(orderId: string) {
-    return paymentsApi<{ refundId: string; refundedAt: string }>('/api/payments/refund', { orderId });
+    return paymentsApi<{ refundId: string; refundedAt: string }>('/api/payments/refund', { orderId, orderToken: orderTokenOf(orderId) });
 }
 
 export async function expireStripeSession(orderId: string) {
-    await paymentsApi('/api/payments/expire', { orderId }).catch(() => undefined);
+    await paymentsApi('/api/payments/expire', { orderId, orderToken: orderTokenOf(orderId) }).catch(() => undefined);
 }
 
 // Prefills the email on Stripe's page with the logged-in customer's address.
@@ -102,7 +114,8 @@ function currentUserEmail(): string | undefined {
 }
 
 async function startRealStripePayment(order: Order): Promise<PaymentStart> {
-    const session = await paymentsApi<{ url: string; sessionId: string; amountTotal: number }>('/api/payments/checkout-session', {
+    const session = await paymentsApi<{ url: string; sessionId: string; amountTotal: number; orderToken: string }>('/api/payments/checkout-session', {
+        orderToken: order.payment?.orderToken,
         // Only what and how many: the server looks up the prices itself.
         order: {
             id: order.id,
@@ -114,7 +127,10 @@ async function startRealStripePayment(order: Order): Promise<PaymentStart> {
     if (session.amountTotal !== order.totalCents) {
         throw new Error('Prețurile s-au schimbat între timp. Plasează din nou comanda.');
     }
-    updateOrder(order.id, (o) => ({ ...o, payment: { provider: 'stripe', ...o.payment, sessionId: session.sessionId } }));
+    updateOrder(order.id, (o) => ({
+        ...o,
+        payment: { provider: 'stripe', ...o.payment, sessionId: session.sessionId, orderToken: session.orderToken },
+    }));
     return { url: session.url };
 }
 
@@ -139,7 +155,8 @@ export async function startPayment(orderId: string): Promise<PaymentStart> {
     }
 
     const order = findOrder(orderId);
-    if (!order) throw new Error('Comanda nu există.');
+    // A10: only the customer who placed the order can pay for it.
+    if (!order || order.userId !== getSessionUser()?.id) throw new Error('Comanda nu există.');
     if (order.status !== 'unpaid') throw new Error('Această comandă nu mai poate fi plătită.');
 
     // Fail early, before the customer types a card. The final check happens again,

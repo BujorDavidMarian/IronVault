@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { checkAddress } from '../lib/validation';
 import type { DeliveryAddress } from '../types';
 
 interface AddressFormModalProps {
@@ -31,8 +32,9 @@ export default function AddressFormModal({
         e.preventDefault();
         setError(null);
 
-        if (!fullName.trim() || !phone.trim() || !street.trim() || !city.trim() || !county.trim()) {
-            setError('Toate câmpurile marcate sunt obligatorii.');
+        const invalid = checkAddress({ fullName, phone, street, city, county, postalCode });
+        if (invalid) {
+            setError(invalid);
             return;
         }
 

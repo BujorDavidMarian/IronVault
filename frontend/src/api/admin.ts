@@ -3,6 +3,8 @@ import { readCategories, readProducts, slugify, writeCategories, writeProducts, 
 import { currentStock, liveProducts, setStock, withStockLock } from '../mocks/inventory';
 import { readOrders, updateOrder } from '../mocks/ordersDb';
 import { getCategories } from './products';
+import { requireAdmin } from '../mocks/session';
+import { checkImageUrl } from '../lib/validation';
 
 // A9: what the admin panel can do. With the real backend every call goes to /api/admin/…,
 // which must check the admin role on the server (A10): hiding the pages is not protection.
@@ -41,12 +43,14 @@ export type ProductInput = {
 
 export async function listAdminProducts(): Promise<Product[]> {
     if (!USE_MOCK) return adminApi<Product[]>('/products');
+    requireAdmin();
     await wait(150);
     return liveProducts().sort((a, b) => a.name.localeCompare(b.name, 'ro'));
 }
 
 export async function getAdminProduct(id: number): Promise<Product | null> {
     if (!USE_MOCK) return adminApi<Product>(`/products/${id}`).catch(() => null);
+    requireAdmin();
     await wait(100);
     return liveProducts().find((p) => p.id === id) ?? null;
 }
@@ -62,12 +66,18 @@ function validateProduct(input: ProductInput): string | null {
     if (!input.highlight.trim()) return 'Completează specificația afișată pe card (ex. „20 kg”).';
     if (input.highlight.trim().length > 16) return 'Specificația de pe card are maxim 16 caractere.';
     if (!input.description.trim()) return 'Adaugă o descriere.';
+    if (input.description.length > 2000) return 'Descrierea este prea lungă (maxim 2000 de caractere).';
+    if (Object.keys(input.specs).length > 20) return 'Maxim 20 de specificații.';
+    if (Object.entries(input.specs).some(([k, v]) => k.length > 40 || v.length > 120)) return 'O specificație este prea lungă.';
+    const imageError = checkImageUrl(input.imageUrl);
+    if (imageError) return imageError;
     return null;
 }
 
 export async function saveProduct(input: ProductInput, id?: number): Promise<Product> {
     if (!USE_MOCK) return adminApi<Product>(id ? `/products/${id}` : '/products', id ? 'PUT' : 'POST', input);
 
+    requireAdmin();
     await wait(250);
     const invalid = validateProduct(input);
     if (invalid) throw new Error(invalid);
@@ -109,6 +119,7 @@ export async function deleteProduct(id: number): Promise<void> {
         await adminApi(`/products/${id}`, 'DELETE');
         return;
     }
+    requireAdmin();
     await wait(200);
     // Past orders keep their own copy of name and price, so they stay readable.
     writeProducts(readProducts().filter((p) => p.id !== id));
@@ -149,6 +160,7 @@ export function prepareProductImage(file: File): Promise<string> {
 
 export async function listAdminCategories(): Promise<Category[]> {
     if (!USE_MOCK) return adminApi<Category[]>('/categories');
+    requireAdmin();
     return getCategories();
 }
 
@@ -158,6 +170,7 @@ export async function saveCategory(name: string, slug?: string): Promise<void> {
         await adminApi(slug ? `/categories/${slug}` : '/categories', slug ? 'PUT' : 'POST', { name });
         return;
     }
+    requireAdmin();
     await wait(150);
     const clean = name.trim();
     if (clean.length < 2 || clean.length > 40) throw new Error('Numele categoriei trebuie să aibă între 2 și 40 de caractere.');
@@ -180,6 +193,7 @@ export async function deleteCategory(slug: string): Promise<void> {
         await adminApi(`/categories/${slug}`, 'DELETE');
         return;
     }
+    requireAdmin();
     await wait(150);
     if (readProducts().some((p) => p.categorySlug === slug)) {
         throw new Error('Categoria mai are produse. Mută-le sau șterge-le întâi.');
@@ -199,6 +213,7 @@ export const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
 
 export async function listAllOrders(): Promise<Order[]> {
     if (!USE_MOCK) return adminApi<Order[]>('/orders');
+    requireAdmin();
     await wait(200);
     return readOrders().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -206,6 +221,7 @@ export async function listAllOrders(): Promise<Order[]> {
 export async function advanceOrderStatus(id: string, expected: OrderStatus): Promise<Order> {
     if (!USE_MOCK) return adminApi<Order>(`/orders/${id}/status`, 'PATCH', { from: expected });
 
+    requireAdmin();
     await wait(200);
     const next = NEXT_STATUS[expected];
     if (!next) throw new Error('Această comandă nu poate avansa.');

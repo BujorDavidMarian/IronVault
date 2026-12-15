@@ -25,7 +25,7 @@
 | **A7** | Stock Management | David | ✅ Finalizat | Stoc persistent, decrementat atomic (tot-sau-nimic) doar la confirmarea plății prin webhook, sub lock exclusiv (Web Locks, echivalentul `SELECT … FOR UPDATE`); dacă stocul s-a epuizat între timp comanda e anulată și rambursată. Verificare stoc înainte de plată, anulare comandă de către client cu restaurare stoc. |
 | **A8** | Order History | Gabriel | ✅ Finalizat | Pagina „Comenzile mele” (`/account/orders`) cu data, produsele, totalul și starea live a fiecărei comenzi, filtre (în desfășurare / livrate / anulate), ultimele comenzi în pagina contului, link spre detaliul comenzii. |
 | **A9** | Admin Panel | Gabriel | ✅ Finalizat | Panou `/admin` doar pentru rolul admin: CRUD produse (preț, stoc, specificații, încărcare imagine redimensionată automat), categorii (adăugare, redenumire, ștergere doar dacă sunt goale), flux comenzi Plătită → Expediată → Livrată și anulare cu restaurare stoc/rambursare. Cont demo: `admin@ironvault.ro` / `admin2026`. |
-| **A10** | Basic Security | David | ⏳ În plan | Validare date intrare pe server, protecție CSRF, interogări parametrizate ORM, protecție rute admin. |
+| **A10** | Basic Security | David | ✅ Finalizat | Validare cu scheme zod (câmpuri necunoscute respinse), protecție CSRF (verificare `Origin` + doar JSON), headere de securitate (helmet), rate limiting, token secret per comandă pentru plată/rambursare, prețuri recalculate din catalog, verificare proprietar comandă și rol admin pe fiecare operație. Interogări parametrizate: prin Prisma când apare baza de date. |
 | **A11** | Responsive Design | Gabriel | 🔄 Continuu | Audit de responsivitate complet pe ecrane mobile de la 360px în sus. |
 | **A12** | Automated Tests | David | ⏳ În plan | Teste de integrare pentru coș, calcul totaluri și flux plăți. |
 
@@ -107,6 +107,20 @@ Anularea unei comenzi neexpediate (buton „Anulează comanda”) readuce produs
 Autentifică-te cu `admin@ironvault.ro` / `admin2026`; butonul **Admin** apare în antet (pe mobil: în pagina contului). Clienții obișnuiți primesc 404 pe `/admin`. Ascunderea paginilor nu este protecție: în backend fiecare rută `/api/admin/*` trebuie să verifice rolul pe server (A10).
 
 > Limitare cât timp catalogul e mock: serverul de plăți Stripe calculează prețul din catalogul inițial (`mocks/data.ts`). Produsele adăugate sau prețurile modificate din panou se pot plăti doar cu simularea (`VITE_USE_REAL_STRIPE=false`) până când catalogul ajunge în PostgreSQL.
+
+### 🔒 Securitate (A10)
+
+| Risc | Protecție | Unde |
+| :--- | :--- | :--- |
+| Date de intrare greșite sau malițioase | Scheme zod stricte pe server (tip, limite, câmpuri necunoscute respinse); aceleași reguli în formulare și în stratul mock | `server/src/schemas.js`, `frontend/src/lib/validation.ts` |
+| CSRF | Cererile care modifică ceva trebuie să vină cu `Origin` = magazinul și cu corp JSON (un formular de pe alt site nu poate trimite asta fără preflight CORS) | `server/src/security.js` |
+| Prețuri falsificate din browser | Prețurile și totalul se recalculează din catalog, atât la comandă cât și la sesiunea Stripe | `api/orders.ts`, `server/src/app.js` |
+| Acces la comenzile altcuiva | Comanda e vizibilă doar proprietarului sau unui admin; la plăți, un token secret per comandă (serverul păstrează doar hash-ul SHA-256) | `mocks/session.ts`, `server/src/security.js` |
+| Rute de admin | Fiecare operație de admin verifică rolul din tabelul de utilizatori (403 pentru clienți) | `api/admin.ts` |
+| Webhook-uri false | Semnătura Stripe verificată cu `constructEvent`, evenimente idempotente | `server/src/app.js` |
+| XSS prin imagini | Doar imagini `data:image/jpeg|png|webp` sau `https:` | `lib/validation.ts` |
+| Abuz | Rate limiting, headere de securitate (helmet), corp limitat la 20 KB, fără stack trace în răspunsuri | `server/src/security.js` |
+| SQL injection | Nu există încă bază de date; în backend toate interogările trec prin Prisma (parametrizate) | — |
 
 ### Comenzi utile pentru verificare:
 ```powershell
