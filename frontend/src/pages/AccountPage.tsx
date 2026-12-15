@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../hooks/useAuth';
+import { useAsync } from '../hooks/useAsync';
+import { listMyOrders } from '../api/orders';
+import OrderCard from '../components/OrderCard';
 import type { DeliveryAddress } from '../types';
 import AddressFormModal from '../components/AddressFormModal';
 
@@ -11,6 +14,9 @@ export default function AccountPage() {
     const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
     const [editingAddress, setEditingAddress] = useState<DeliveryAddress | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
+    const { data: orders } = useAsync(`my-orders:${user?.id ?? ''}`, () =>
+        user ? listMyOrders(user.id) : Promise.resolve([]),
+    );
 
     if (!user) {
         return (
@@ -106,6 +112,33 @@ export default function AccountPage() {
                     {actionError}
                 </div>
             )}
+
+            {/* A8: most recent orders */}
+            <div>
+                <div className="mb-4 flex items-end justify-between gap-4">
+                    <h2 className="text-xl font-bold font-display uppercase tracking-wide">Comenzile mele</h2>
+                    {orders && orders.length > 0 && (
+                        <Link to="/account/orders" className="shrink-0 text-sm font-medium text-accent hover:underline">
+                            Vezi toate ({orders.length})
+                        </Link>
+                    )}
+                </div>
+                {!orders ? (
+                    <div className="h-32 animate-pulse rounded-xl bg-line" aria-hidden="true" />
+                ) : orders.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
+                        Nu ai plasat încă nicio comandă.
+                    </p>
+                ) : (
+                    <ul className="grid gap-3 md:grid-cols-2">
+                        {orders.slice(0, 2).map((order) => (
+                            <li key={order.id}>
+                                <OrderCard order={order} />
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
 
             {/* Saved Delivery Addresses Section */}
             <div>

@@ -64,6 +64,25 @@ export async function createOrder(input: NewOrder): Promise<Order> {
     return order;
 }
 
+// A8: the logged-in customer's orders, newest first.
+export async function listMyOrders(userId: string): Promise<Order[]> {
+    if (!USE_MOCK) {
+        const res = await fetch(`${API_URL}/api/orders`, { credentials: 'include' });
+        if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+        return res.json() as Promise<Order[]>;
+    }
+
+    await wait(200);
+    const mine = () => readOrders().filter((o) => o.userId === userId);
+    // Pick up payments Stripe confirmed while the customer was elsewhere.
+    await Promise.all(
+        mine()
+            .filter((o) => o.status === 'unpaid' && o.payment?.sessionId)
+            .map((o) => syncStripePayment(o.id)),
+    );
+    return mine().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
 export async function getOrder(id: string): Promise<Order | null> {
     if (!USE_MOCK) {
         const res = await fetch(`${API_URL}/api/orders/${encodeURIComponent(id)}`, { credentials: 'include' });

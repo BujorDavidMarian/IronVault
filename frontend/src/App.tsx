@@ -12,6 +12,7 @@ import { AuthProvider } from './context/AuthProvider';
 import CheckoutPage from './pages/CheckoutPage';
 import OrderPage from './pages/OrderPage';
 import PaymentPage from './pages/PaymentPage';
+import OrdersPage from './pages/OrdersPage';
 
 export default function App() {
     return (
@@ -28,6 +29,7 @@ export default function App() {
                         <Route path="login" element={<LoginPage />} />
                         <Route path="register" element={<RegisterPage />} />
                         <Route path="account" element={<AccountPage />} />
+                        <Route path="account/orders" element={<OrdersPage />} />
                         <Route path="checkout" element={<CheckoutPage />} />
                         <Route path="order/:id" element={<OrderPage />} />
                         <Route path="*" element={<NotFoundPage />} />

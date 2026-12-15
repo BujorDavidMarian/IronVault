@@ -23,7 +23,7 @@
 | **A5** | Checkout Flow | Gabriel | ⏳ În plan | Wizard comandă în mai mulți pași (date livrare, opțiuni curierat, sumar). |
 | **A6** | Sandbox Payment | David | ✅ Finalizat | Sesiune Stripe Checkout (test mode) creată din comanda salvată, pagină de plată sandbox cu carduri de test, webhook semnat HMAC-SHA256 (verificare semnătură, toleranță 5 min, idempotență pe `event.id`, verificare sumă), tranziție Unpaid → Paid doar din webhook, reluare plată din pagina comenzii. |
 | **A7** | Stock Management | David | ✅ Finalizat | Stoc persistent, decrementat atomic (tot-sau-nimic) doar la confirmarea plății prin webhook, sub lock exclusiv (Web Locks, echivalentul `SELECT … FOR UPDATE`); dacă stocul s-a epuizat între timp comanda e anulată și rambursată. Verificare stoc înainte de plată, anulare comandă de către client cu restaurare stoc. |
-| **A8** | Order History | Gabriel | ⏳ În plan | Dashboard comenzi plasate, badge-uri de stare, sumar produse. |
+| **A8** | Order History | Gabriel | ✅ Finalizat | Pagina „Comenzile mele” (`/account/orders`) cu data, produsele, totalul și starea live a fiecărei comenzi, filtre (în desfășurare / livrate / anulate), ultimele comenzi în pagina contului, link spre detaliul comenzii. |
 | **A9** | Admin Panel | Gabriel | ⏳ În plan | Panou administrare: formulare CRUD produse/categorii, actualizare stare comenzi. |
 | **A10** | Basic Security | David | ⏳ În plan | Validare date intrare pe server, protecție CSRF, interogări parametrizate ORM, protecție rute admin. |
 | **A11** | Responsive Design | Gabriel | 🔄 Continuu | Audit de responsivitate complet pe ecrane mobile de la 360px în sus. |

@@ -66,8 +66,11 @@ export default function OrderPage() {
 
     return (
         <article className="mx-auto max-w-2xl">
+            <Link to="/account/orders" className="text-sm text-muted hover:text-ink">
+                ← Comenzile mele
+            </Link>
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
+                <div className="mt-2">
                     <p className="text-sm text-muted">{dateFormat.format(new Date(order.createdAt))}</p>
                     <h1 className="mt-1 font-display text-3xl font-bold uppercase sm:text-4xl">Comanda {order.id}</h1>
                 </div>
