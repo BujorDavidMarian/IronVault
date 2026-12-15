@@ -1,5 +1,6 @@
 import type { Product } from '../types';
 import { mockProducts } from './data';
+import { readProducts } from './catalogDb';
 
 // The "stock column" of the mock backend (A7). Seeded from mocks/data.ts, then changed only
 // by paid orders (decrement) and cancelled orders (restore).
@@ -41,13 +42,13 @@ export function currentStock(productId: number): number {
 }
 
 // The catalog keeps names and prices in mocks/data.ts; only the stock comes from here.
-export function withLiveStock(product: Product): Product {
+export function withLiveStock(product: Omit<Product, 'stock'>): Product {
     return { ...product, stock: currentStock(product.id) };
 }
 
 export function liveProducts(): Product[] {
     const stock = readStock();
-    return mockProducts.map((p) => ({ ...p, stock: stock[p.id] ?? 0 }));
+    return readProducts().map((p) => ({ ...p, stock: stock[p.id] ?? 0 }));
 }
 
 // Fallback for browsers without the Web Locks API: a queue, so callers in this tab still take turns.
@@ -95,6 +96,13 @@ export function decrementStock(lines: StockLine[]): StockChange {
     for (const line of totalsByProduct(lines)) stock[line.productId] -= line.quantity;
     writeStock(stock);
     return { ok: true };
+}
+
+// A9: the admin sets the stock count directly (new delivery, inventory count). Call inside withStockLock.
+export function setStock(productId: number, quantity: number) {
+    const stock = readStock();
+    stock[productId] = quantity;
+    writeStock(stock);
 }
 
 // Puts the units of a cancelled order back on the shelf. Call only inside withStockLock.

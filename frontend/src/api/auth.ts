@@ -1,4 +1,4 @@
-import type { AuthResponse, DeliveryAddress, User } from '../types';
+import type { AuthResponse, DeliveryAddress, User, UserRole } from '../types';
 
 const AUTH_STORAGE_KEY = 'ironvault_auth_v1';
 const USERS_STORAGE_KEY = 'ironvault_users_db_v1';
@@ -14,6 +14,7 @@ interface StoredDbUser {
     passwordHash: string;
     addresses: DeliveryAddress[];
     createdAt: string;
+    role?: UserRole;
 }
 
 // Initial demo users seeded in mock storage
@@ -48,7 +49,21 @@ const DEFAULT_MOCK_USERS: StoredDbUser[] = [
         ],
         createdAt: '2026-02-15T10:00:00.000Z',
     },
+    {
+        // A9: demo store administrator (password: admin2026)
+        id: 'usr_demo_admin',
+        email: 'admin@ironvault.ro',
+        name: 'Admin IronVault',
+        passwordHash: '$2b$12$e8x...simulated_bcrypt_hash_for_admin2026',
+        addresses: [],
+        createdAt: '2026-01-10T09:00:00.000Z',
+        role: 'admin',
+    },
 ];
+
+function toPublicUser(u: StoredDbUser): User {
+    return { id: u.id, email: u.email, name: u.name, addresses: u.addresses, createdAt: u.createdAt, role: u.role ?? 'customer' };
+}
 
 function getStoredUsers(): StoredDbUser[] {
     try {
@@ -58,7 +73,14 @@ function getStoredUsers(): StoredDbUser[] {
             return DEFAULT_MOCK_USERS;
         }
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : DEFAULT_MOCK_USERS;
+        if (!Array.isArray(parsed)) return DEFAULT_MOCK_USERS;
+        // Demo accounts added in later versions (e.g. the admin) also appear in older saved data.
+        const missing = DEFAULT_MOCK_USERS.filter((d) => !parsed.some((u: StoredDbUser) => u.id === d.id));
+        if (missing.length > 0) {
+            parsed.push(...missing);
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(parsed));
+        }
+        return parsed;
     } catch {
         return DEFAULT_MOCK_USERS;
     }
@@ -123,13 +145,7 @@ export async function fetchCurrentUser(): Promise<User | null> {
         return null;
     }
 
-    const updatedUser: User = {
-        id: existing.id,
-        email: existing.email,
-        name: existing.name,
-        addresses: existing.addresses,
-        createdAt: existing.createdAt,
-    };
+    const updatedUser: User = toPublicUser(existing);
     saveStoredAuth({ user: updatedUser, token: currentAuth.token });
     return updatedUser;
 }
@@ -172,15 +188,12 @@ export async function loginUser(email: string, password: string): Promise<AuthRe
     if (user.email === 'athlete@ironvault.ro' && password !== 'ironvault2026' && password !== 'password123') {
         throw new Error('Parolă incorectă pentru contul demonstrativ (folosiți: ironvault2026).');
     }
+    if (user.id === 'usr_demo_admin' && password !== 'admin2026') {
+        throw new Error('Parolă incorectă pentru contul de administrator.');
+    }
 
     const authData: AuthResponse = {
-        user: {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            addresses: user.addresses,
-            createdAt: user.createdAt,
-        },
+        user: toPublicUser(user),
         token: `mock_jwt_token_${user.id}_${Date.now()}`,
     };
 
@@ -239,13 +252,7 @@ export async function registerUser(name: string, email: string, password: string
     saveStoredUsers(users);
 
     const authData: AuthResponse = {
-        user: {
-            id: newUser.id,
-            email: newUser.email,
-            name: newUser.name,
-            addresses: newUser.addresses,
-            createdAt: newUser.createdAt,
-        },
+        user: toPublicUser(newUser),
         token: `mock_jwt_token_${newUser.id}_${Date.now()}`,
     };
 

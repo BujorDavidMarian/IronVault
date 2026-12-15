@@ -13,6 +13,11 @@ import CheckoutPage from './pages/CheckoutPage';
 import OrderPage from './pages/OrderPage';
 import PaymentPage from './pages/PaymentPage';
 import OrdersPage from './pages/OrdersPage';
+import AdminLayout from './pages/admin/AdminLayout';
+import AdminProductsPage from './pages/admin/AdminProductsPage';
+import AdminProductFormPage from './pages/admin/AdminProductFormPage';
+import AdminCategoriesPage from './pages/admin/AdminCategoriesPage';
+import AdminOrdersPage from './pages/admin/AdminOrdersPage';
 
 export default function App() {
     return (
@@ -30,6 +35,13 @@ export default function App() {
                         <Route path="register" element={<RegisterPage />} />
                         <Route path="account" element={<AccountPage />} />
                         <Route path="account/orders" element={<OrdersPage />} />
+                        <Route path="admin" element={<AdminLayout />}>
+                            <Route index element={<AdminProductsPage />} />
+                            <Route path="products/new" element={<AdminProductFormPage />} />
+                            <Route path="products/:id" element={<AdminProductFormPage />} />
+                            <Route path="categories" element={<AdminCategoriesPage />} />
+                            <Route path="orders" element={<AdminOrdersPage />} />
+                        </Route>
                         <Route path="checkout" element={<CheckoutPage />} />
                         <Route path="order/:id" element={<OrderPage />} />
                         <Route path="*" element={<NotFoundPage />} />

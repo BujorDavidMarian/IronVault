@@ -1,5 +1,5 @@
 import type { Category, Paged, Product, ProductQuery } from '../types';
-import { mockCategories, mockProducts } from '../mocks/data';
+import { readCategories, readProducts } from '../mocks/catalogDb';
 import { liveProducts, withLiveStock } from '../mocks/inventory';
 
 export const PAGE_SIZE = 24;
@@ -25,9 +25,10 @@ export async function getCategories(): Promise<Category[]> {
     if (!USE_MOCK) return getJson<Category[]>('/api/categories');
 
     await wait(150);
-    return mockCategories.map((category) => ({
+    const products = readProducts();
+    return readCategories().map((category) => ({
         ...category,
-        productCount: mockProducts.filter((p) => p.categorySlug === category.slug).length,
+        productCount: products.filter((p) => p.categorySlug === category.slug).length,
     }));
 }
 
@@ -68,6 +69,6 @@ export async function getProduct(slug: string): Promise<Product | null> {
     }
 
     await wait(150);
-    const product = mockProducts.find((p) => p.slug === slug);
+    const product = readProducts().find((p) => p.slug === slug);
     return product ? withLiveStock(product) : null;
 }
