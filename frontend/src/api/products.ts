@@ -1,5 +1,6 @@
 import type { Category, Paged, Product, ProductQuery } from '../types';
 import { mockCategories, mockProducts } from '../mocks/data';
+import { liveProducts, withLiveStock } from '../mocks/inventory';
 
 export const PAGE_SIZE = 24;
 
@@ -42,7 +43,7 @@ export async function getProducts(query: ProductQuery): Promise<Paged<Product>> 
     }
 
     await wait(250);
-    let items = mockProducts;
+    let items = liveProducts();
     if (query.category) {
         items = items.filter((p) => p.categorySlug === query.category);
     }
@@ -67,5 +68,6 @@ export async function getProduct(slug: string): Promise<Product | null> {
     }
 
     await wait(150);
-    return mockProducts.find((p) => p.slug === slug) ?? null;
+    const product = mockProducts.find((p) => p.slug === slug);
+    return product ? withLiveStock(product) : null;
 }

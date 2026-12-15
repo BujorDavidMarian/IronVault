@@ -1,4 +1,5 @@
 import { findOrder, updateOrder } from '../mocks/ordersDb';
+import { describeShortages, findShortages } from '../mocks/inventory';
 import {
     cancelCheckoutSession,
     confirmPayment,
@@ -35,6 +36,11 @@ export async function startPayment(orderId: string): Promise<PaymentStart> {
     const order = findOrder(orderId);
     if (!order) throw new Error('Comanda nu există.');
     if (order.status !== 'unpaid') throw new Error('Această comandă nu mai poate fi plătită.');
+
+    // Fail early, before the customer types a card. The final check happens again,
+    // under lock, when the payment is confirmed (see mocks/webhookServer.ts).
+    const shortages = findShortages(order.items);
+    if (shortages.length > 0) throw new Error(`Stoc insuficient: ${describeShortages(shortages)}`);
 
     const origin = window.location.origin;
     const session = createCheckoutSession({

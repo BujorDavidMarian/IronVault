@@ -1,6 +1,8 @@
 import type { CartItem, DeliveryAddress, Order, ShippingMethodId } from '../types';
 import { shippingCostFor } from '../lib/shipping';
-import { findOrder, readOrders, writeOrders } from '../mocks/ordersDb';
+import { findOrder, readOrders, refundId, updateOrder, writeOrders } from '../mocks/ordersDb';
+import { restoreStock, withStockLock } from '../mocks/inventory';
+import { expireCheckoutSession } from '../mocks/stripeSandbox';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 const API_URL = import.meta.env.VITE_API_URL ?? '';
@@ -71,4 +73,47 @@ export async function getOrder(id: string): Promise<Order | null> {
 
     await wait(150);
     return findOrder(id);
+}
+
+// Orders that haven't left the warehouse can still be cancelled by the customer.
+export function canCancel(order: Order) {
+    return order.status === 'unpaid' || order.status === 'paid';
+}
+
+// A7: cancelling puts the units back on the shelf (if the order had taken them)
+// and refunds a paid order. Runs under the stock lock, like the decrement.
+export async function cancelOrder(id: string): Promise<Order> {
+    if (!USE_MOCK) {
+        const res = await fetch(`${API_URL}/api/orders/${encodeURIComponent(id)}/cancel`, {
+            method: 'POST',
+            credentials: 'include',
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.message || 'Comanda nu a putut fi anulată.');
+        }
+        return res.json() as Promise<Order>;
+    }
+
+    await wait(300);
+    return withStockLock(() => {
+        const order = findOrder(id);
+        if (!order) throw new Error('Comanda nu există.');
+        if (!canCancel(order)) throw new Error('Comanda a fost deja expediată sau anulată.');
+
+        if (order.stockDeducted) restoreStock(order.items);
+        // An unpaid order may still have a payment page open somewhere: close it.
+        if (order.status === 'unpaid' && order.payment?.sessionId) expireCheckoutSession(order.payment.sessionId);
+
+        const now = new Date().toISOString();
+        const refund = order.status === 'paid' ? { refundId: refundId(), refundedAt: now } : {};
+        return updateOrder(id, (o) => ({
+            ...o,
+            status: 'cancelled',
+            stockDeducted: false,
+            cancelledAt: now,
+            cancelReason: order.status === 'paid' ? 'Anulată de client. Suma a fost rambursată integral.' : 'Anulată de client.',
+            payment: { provider: 'stripe', ...o.payment, ...refund },
+        }))!;
+    });
 }

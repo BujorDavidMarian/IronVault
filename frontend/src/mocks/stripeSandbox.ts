@@ -178,6 +178,13 @@ export async function confirmPayment(sessionId: string, card: CardInput): Promis
     return { ok: true, redirectTo: session.successUrl };
 }
 
+// What the backend calls (stripe.checkout.sessions.expire) when an unpaid order is cancelled,
+// so the customer can no longer pay for it from a tab left open.
+export function expireCheckoutSession(sessionId: string) {
+    const session = retrieveCheckoutSession(sessionId);
+    if (session?.status === 'open') saveSession({ ...session, status: 'expired' });
+}
+
 export function cancelCheckoutSession(sessionId: string): string | null {
     const session = retrieveCheckoutSession(sessionId);
     if (!session) return null;

@@ -1,5 +1,5 @@
 import type { Cart, CartItem, Product } from '../types';
-import { mockProducts } from '../mocks/data';
+import { liveProducts } from '../mocks/inventory';
 
 const CART_STORAGE_KEY = 'ironvault_cart_v1';
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
@@ -87,7 +87,7 @@ export async function fetchCart(): Promise<Cart> {
     }
 
     const stored = readStoredCart();
-    return recalculateCart(stored, mockProducts);
+    return recalculateCart(stored, liveProducts());
 }
 
 export async function updateCartItemApi(productId: number, quantity: number): Promise<Cart> {
@@ -120,7 +120,7 @@ export async function updateCartItemApi(productId: number, quantity: number): Pr
         }
     }
 
-    return recalculateCart(current, mockProducts);
+    return recalculateCart(current, liveProducts());
 }
 
 export async function clearCartApi(): Promise<Cart> {

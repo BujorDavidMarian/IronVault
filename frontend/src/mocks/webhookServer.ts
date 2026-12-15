@@ -1,4 +1,5 @@
-import { updateOrder, findOrder } from './ordersDb';
+import { updateOrder, findOrder, refundId } from './ordersDb';
+import { decrementStock, describeShortages, withStockLock } from './inventory';
 import { MOCK_WEBHOOK_SECRET, verifySignature } from './stripeSignature';
 
 // The backend's POST /api/webhook/stripe, run in the browser while there is no backend.
@@ -36,9 +37,18 @@ function orderIdOf(object: Record<string, unknown>): string | undefined {
     return metadata?.orderId;
 }
 
-function handleSessionCompleted(session: Record<string, unknown>): WebhookResponse {
+// A7: the payment and the stock decrement happen together, under the stock lock.
+// Order of events inside the lock: re-read the order, check + take stock, then mark Paid.
+// If the last unit was sold to someone else in the meantime, the money goes back instead.
+async function handleSessionCompleted(session: Record<string, unknown>): Promise<WebhookResponse> {
     const orderId = orderIdOf(session);
-    const order = orderId ? findOrder(orderId) : null;
+    if (!orderId || !findOrder(orderId)) return { status: 404, body: { error: 'Unknown order' } };
+    return withStockLock(() => completeOrderPayment(orderId, session));
+}
+
+function completeOrderPayment(orderId: string, session: Record<string, unknown>): WebhookResponse {
+    // Read again now that we hold the lock: another tab may have changed it while we waited.
+    const order = findOrder(orderId);
     if (!order) return { status: 404, body: { error: 'Unknown order' } };
 
     // Async methods (bank transfers) complete the session before the money arrives.
@@ -49,18 +59,34 @@ function handleSessionCompleted(session: Record<string, unknown>): WebhookRespon
         return { status: 400, body: { error: 'Amount mismatch' } };
     }
 
-    if (order.status === 'unpaid') {
+    const now = new Date().toISOString();
+    const payment = {
+        provider: 'stripe' as const,
+        sessionId: String(session.id),
+        paymentIntentId: String(session.payment_intent),
+        paidAt: now,
+    };
+
+    if (order.status === 'cancelled' && order.payment?.paymentIntentId !== payment.paymentIntentId) {
+        // Paid from a tab left open after the order was cancelled: refund, take no stock.
+        updateOrder(order.id, (o) => ({ ...o, payment: { ...payment, refundId: refundId(), refundedAt: now } }));
+        return { status: 200, body: { received: true } };
+    }
+    if (order.status !== 'unpaid') return { status: 200, body: { received: true } };
+
+    const taken = decrementStock(order.items);
+    if (!taken.ok) {
         updateOrder(order.id, (o) => ({
             ...o,
-            status: 'paid',
-            payment: {
-                provider: 'stripe',
-                sessionId: String(session.id),
-                paymentIntentId: String(session.payment_intent),
-                paidAt: new Date().toISOString(),
-            },
+            status: 'cancelled',
+            cancelledAt: now,
+            cancelReason: `Stoc epuizat înainte de confirmarea plății (${describeShortages(taken.shortages)}). Suma a fost rambursată integral.`,
+            payment: { ...payment, refundId: refundId(), refundedAt: now },
         }));
+        return { status: 200, body: { received: true } };
     }
+
+    updateOrder(order.id, (o) => ({ ...o, status: 'paid', stockDeducted: true, payment }));
     return { status: 200, body: { received: true } };
 }
 
@@ -92,7 +118,7 @@ export async function handleStripeWebhook(rawBody: string, signatureHeader: stri
     switch (event.type) {
         case 'checkout.session.completed':
         case 'checkout.session.async_payment_succeeded':
-            response = handleSessionCompleted(event.data.object);
+            response = await handleSessionCompleted(event.data.object);
             break;
         case 'payment_intent.payment_failed':
             response = handlePaymentFailed(event.data.object);
